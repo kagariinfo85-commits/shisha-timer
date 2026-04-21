@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<link rel="manifest" href="manifest.json">
+<title>SHISHA SESSION PRO</title>
+<style>
+  :root {
+    --bg-color: #000000;
+    --card-bg: #111111;
+    --accent-cyan: #00d9ff;
+    --accent-pink: #ff0066;
+    --accent-warning: #ffcc00;
+    --accent-finish: #ff0000;
+    --text-main: #ffffff;
+    --text-dim: #555;
+  }
+
+  body { 
+    margin: 0; 
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
+    background: var(--bg-color); 
+    color: var(--text-main);
+    overflow-x: hidden;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    padding-bottom: 60px;
+  }
+
+  header { padding: 30px 0 10px; text-align: center; }
+  .logo { 
+    font-size: 1.1rem; 
+    font-weight: 200; 
+    letter-spacing: 0.5rem; 
+    text-transform: uppercase;
+    color: #fff;
+  }
+  .logo span { font-weight: 600; color: var(--accent-cyan); }
+
+  h2 { 
+    font-size: 0.75rem; 
+    margin: 15px 15px 10px;
+    color: var(--text-dim);
+    letter-spacing: 0.15rem;
+    text-transform: uppercase;
+  }
+
+  .section { padding: 0 8px; }
+  .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 25px; }
+
+  .card { 
+    background: var(--card-bg); 
+    border-radius: 20px; 
+    padding: 12px 4px 10px; 
+    text-align: center; 
+    border: 1px solid #1a1a1a;
+    transition: all 0.2s ease;
+    position: relative;
+  }
+
+  .table-input {
+    width: 80%; background: transparent; border: none; border-bottom: 1px solid #222;
+    color: #888; text-align: center; font-size: 11px; margin-bottom: 8px; outline: none; font-weight: bold;
+  }
+  .table-input:focus { border-bottom-color: var(--accent-cyan); color: #fff; }
+
+  .card.warning { border-color: var(--accent-warning); animation: blink 1s infinite; }
+  .card.finished { border-color: var(--accent-finish); animation: flash 0.6s infinite; }
+  @keyframes blink { 0%, 100% { opacity: 1; } 50% { opacity: 0.6; } }
+  @keyframes flash { 0% { background: #000; } 50% { background: #400; } 100% { background: #000; } }
+
+  .timer { font-size: 32px; font-weight: 800; font-variant-numeric: tabular-nums; margin-bottom: 2px; letter-spacing: -1px; }
+  #purgeContainer .timer { color: var(--accent-cyan); }
+  #coalContainer .timer { color: var(--accent-pink); }
+
+  .total-label { font-size: 10px; color: #666; margin-bottom: 12px; font-weight: 800; text-transform: uppercase; }
+
+  .controls { display: flex; flex-direction: column; gap: 8px; padding: 0 6px; }
+  .btn-start { 
+    background: #222; color: #fff; border: none; border-radius: 12px;
+    padding: 16px 0; font-size: 13px; font-weight: 800; text-transform: uppercase;
+  }
+  .active .btn-start { background: #fff; color: #000; }
+  .finished .btn-start { background: var(--accent-finish); color: #fff; }
+
+  .tool-bar { display: flex; background: #111; border: 1px solid #222; border-radius: 10px; overflow: hidden; }
+  .tool-bar button { flex: 1; background: transparent; border: none; color: #777; font-size: 11px; padding: 14px 0; font-weight: bold; border-right: 1px solid #222; }
+  .tool-bar button:last-child { border-right: none; }
+
+  .actionBar { display: flex; gap: 10px; margin: 20px 12px 40px; }
+  .actionBar button { flex: 1; padding: 20px; border-radius: 18px; border: none; font-size: 13px; font-weight: 800; }
+  .btn-add { background: #fff; color: #000; }
+  .btn-rm  { background: #111; color: #444; border: 1px solid #222; }
+
+  .sound-setting { text-align: center; margin-bottom: 40px; font-size: 10px; color: #333; letter-spacing: 2px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Shisha <span>Session</span></div>
+</header>
+
+<div class="section">
+  <h2>Purge Session</h2>
+  <div class="grid" id="purgeContainer"></div>
+</div>
+
+<div class="section">
+  <h2>Coal Rotation</h2>
+  <div class="grid" id="coalContainer"></div>
+  <div class="actionBar">
+    <button class="btn-add" onclick="addCoalGroup()">+ ADD 3 UNITS</button>
+    <button class="btn-rm" onclick="removeCoalGroup()">- REMOVE</button>
+  </div>
+</div>
+
+<div class="sound-setting">
+  <label><input type="checkbox" id="soundEnabled" checked> AUDIO FEEDBACK</label>
+</div>
+
+<script>
+// Service Worker Registration
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').then(() => console.log("SW Registered"));
+}
+
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+
+function playPleasantSound() {
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.connect(gain); gain.connect(audioCtx.destination);
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(523.25, audioCtx.currentTime);
+  gain.gain.setValueAtTime(0, audioCtx.currentTime);
+  gain.gain.linearRampToValueAtTime(0.05, audioCtx.currentTime + 0.1);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.0);
+  osc.start(); osc.stop(audioCtx.currentTime + 1.0);
+}
+
+function createTimer(container, initialTime, mode) {
+  let time = initialTime;
+  let totalElapsed = 0;
+  let interval = null;
+  let alarmInterval = null;
+  const warningLimit = (mode === 'coal') ? 30 : 15;
+
+  const card = document.createElement("div");
+  card.className = "card";
+  const tableInput = document.createElement("input");
+  tableInput.type = "text"; tableInput.placeholder = "TABLE #"; tableInput.className = "table-input";
+  const display = document.createElement("div");
+  display.className = "timer";
+  const totalDisplay = document.createElement("div");
+  totalDisplay.className = "total-label";
+
+  function startAlarm() {
+    if (alarmInterval) return;
+    if (document.getElementById('soundEnabled').checked) {
+      playPleasantSound();
+      alarmInterval = setInterval(playPleasantSound, 2000);
+    }
+  }
+
+  function stopAlarm() {
+    if (alarmInterval) { clearInterval(alarmInterval); alarmInterval = null; }
+  }
+
+  function updateUI() {
+    let m = Math.floor(time / 60), s = time % 60;
+    display.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+    card.classList.remove("warning", "finished");
+    if (time === 0) card.classList.add("finished");
+    else if (time <= warningLimit && interval) card.classList.add("warning");
+    if (mode === 'coal') {
+      let th = Math.floor(totalElapsed / 3600), tm = Math.floor((totalElapsed % 3600) / 60);
+      totalDisplay.textContent = `TOTAL ${th}H ${tm}M`;
+    }
+  }
+
+  const reset = () => {
+    clearInterval(interval); interval = null; stopAlarm();
+    time = initialTime; card.classList.remove("active", "warning", "finished");
+    btnStart.textContent = "START"; updateUI();
+  };
+
+  const toggle = () => {
+    if (time === 0 || alarmInterval) { stopAlarm(); reset(); return; }
+    if (interval) {
+      clearInterval(interval); interval = null;
+      card.classList.remove("active", "warning"); btnStart.textContent = "START";
+    } else {
+      card.classList.add("active"); btnStart.textContent = "STOP";
+      interval = setInterval(() => {
+        if (time > 0) {
+          time--; if (mode === 'coal') totalElapsed++;
+          updateUI();
+          if (time === 0) {
+            startAlarm();
+            if (mode === 'coal') { time = initialTime; updateUI(); }
+            else { clearInterval(interval); interval = null; card.classList.remove("active", "warning"); card.classList.add("finished"); btnStart.textContent = "DONE / RESET"; }
+          }
+        }
+      }, 1000);
+    }
+  };
+
+  const adjust = (seconds) => { time = Math.max(0, time + seconds); updateUI(); };
+
+  const controls = document.createElement("div"); controls.className = "controls";
+  const btnStart = document.createElement("button"); btnStart.className = "btn-start"; btnStart.textContent = "START"; btnStart.onclick = toggle;
+  const toolBar = document.createElement("div"); toolBar.className = "tool-bar";
+  const adjVal = (mode === 'coal') ? 300 : 60;
+  const btnMinus = document.createElement("button"); btnMinus.textContent = `-${(mode==='coal'?'5m':'1m')}`; btnMinus.onclick = () => adjust(-adjVal);
+  const btnPlus = document.createElement("button"); btnPlus.textContent = `+${(mode==='coal'?'5m':'1m')}`; btnPlus.onclick = () => adjust(adjVal);
+  const btnReset = document.createElement("button"); btnReset.textContent = "RST"; btnReset.onclick = reset;
+
+  toolBar.append(btnMinus, btnPlus, btnReset);
+  controls.append(btnStart, toolBar);
+  card.append(tableInput, display);
+  if (mode === 'coal') card.append(totalDisplay);
+  card.append(controls);
+  container.appendChild(card);
+  updateUI();
+}
+
+const purgeContainer = document.getElementById("purgeContainer");
+const coalContainer = document.getElementById("coalContainer");
+for(let i=0; i<3; i++) createTimer(purgeContainer, 300, 'purge');
+function addCoalGroup() { for(let i=0; i<3; i++) createTimer(coalContainer, 900, 'coal'); }
+function removeCoalGroup() { for(let i=0; i<3; i++) { if(coalContainer.lastChild) coalContainer.removeChild(coalContainer.lastChild); } }
+addCoalGroup(); addCoalGroup();
+</script>
+</body>
+</html>
